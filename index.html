@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Nutrition Maximizer</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: system-ui, sans-serif; font-size: 14px; background: #f5f5f5; color: #222; }
+  h1 { font-size: 1.4rem; padding: 1rem 1.5rem; background: #1a1a2e; color: #fff; }
+  h2 { font-size: 1rem; font-weight: 600; margin-bottom: 0.75rem; color: #333; }
+  h3 { font-size: 0.85rem; font-weight: 600; color: #555; margin: 0.75rem 0 0.4rem; text-transform: uppercase; letter-spacing: 0.05em; }
+  .layout { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; padding: 1rem 1.5rem; max-width: 1600px; }
+  .panel { background: #fff; border-radius: 8px; padding: 1rem; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+  .panel-scroll { max-height: 70vh; overflow-y: auto; }
+
+  /* Table for nutrients/foods */
+  table.config { width: 100%; border-collapse: collapse; }
+  table.config th { text-align: left; font-size: 0.75rem; color: #888; font-weight: 500; padding: 0.25rem 0.4rem; border-bottom: 1px solid #eee; }
+  table.config td { padding: 0.2rem 0.4rem; vertical-align: middle; }
+  table.config tr:hover td { background: #fafafa; }
+  table.config input[type=number] { width: 80px; border: 1px solid #ddd; border-radius: 4px; padding: 2px 4px; font-size: 0.85rem; }
+  table.config input[type=number]:disabled { background: #f5f5f5; color: #aaa; }
+  table.config label { display: flex; align-items: center; gap: 0.4rem; cursor: pointer; }
+  .unit { color: #888; font-size: 0.8rem; }
+  .group-header td { background: #f0f4ff; font-weight: 600; font-size: 0.8rem; color: #445; padding: 0.3rem 0.4rem; }
+
+  /* Solve button */
+  .solve-bar { padding: 0.75rem 1.5rem; display: flex; align-items: center; gap: 1rem; }
+  button#solve { background: #1a1a2e; color: #fff; border: none; border-radius: 6px; padding: 0.6rem 1.8rem; font-size: 1rem; cursor: pointer; }
+  button#solve:hover { background: #2d2d5e; }
+  button#solve:disabled { background: #999; cursor: default; }
+  #status { font-size: 0.9rem; color: #555; }
+
+  /* Results */
+  #results { padding: 0 1.5rem 1.5rem; }
+  .result-summary { background: #fff; border-radius: 8px; padding: 1rem; box-shadow: 0 1px 3px rgba(0,0,0,0.1); margin-bottom: 1rem; }
+  .result-summary h2 { margin-bottom: 0.5rem; }
+  .kcal-total { font-size: 1.8rem; font-weight: 700; color: #1a1a2e; }
+
+  /* Results table */
+  .table-wrap { overflow-x: auto; background: #fff; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+  table.results { border-collapse: collapse; font-size: 0.78rem; white-space: nowrap; }
+  table.results th { background: #1a1a2e; color: #fff; padding: 0.4rem 0.6rem; text-align: right; position: sticky; top: 0; }
+  table.results th:first-child { text-align: left; position: sticky; left: 0; z-index: 2; background: #1a1a2e; }
+  table.results td { padding: 0.3rem 0.6rem; text-align: right; border-bottom: 1px solid #f0f0f0; }
+  table.results td:first-child { text-align: left; position: sticky; left: 0; background: #fff; font-weight: 500; z-index: 1; }
+  table.results tr:hover td { background: #f5f8ff; }
+  table.results tr:hover td:first-child { background: #f5f8ff; }
+  table.results tr.total-row td { font-weight: 700; background: #f0f4ff; border-top: 2px solid #ccd; }
+  table.results tr.total-row td:first-child { background: #f0f4ff; }
+  table.results tr.rdv-row td { font-size: 0.72rem; color: #888; background: #fafafa; }
+  table.results tr.rdv-row td:first-child { background: #fafafa; }
+  .pct { font-weight: 600; }
+  .pct.ok { color: #2a7a2a; }
+  .pct.over { color: #c07000; }
+  .pct.way-over { color: #c03000; }
+  .zero { color: #ccc; }
+</style>
+</head>
+<body>
+
+<h1>🥦 Nutrition Maximizer — Minimize Calories</h1>
+
+<div class="layout">
+  <div class="panel">
+    <h2>Nutrients</h2>
+    <div class="panel-scroll">
+      <table class="config" id="nutrient-table">
+        <thead><tr><th>Enabled</th><th>Nutrient</th><th>Min</th><th>Max (UL)</th><th>Unit</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+  <div class="panel">
+    <h2>Foods</h2>
+    <div class="panel-scroll">
+      <table class="config" id="food-table">
+        <thead><tr><th>Include</th><th>Food</th><th>Min (g)</th><th>Max (g)</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div class="solve-bar">
+  <button id="solve">Solve</button>
+  <span id="status">Ready.</span>
+</div>
+
+<div id="results"></div>
+
+<script src="lib/glpk.js"></script>
+<script>
+// ── Data ──────────────────────────────────────────────────────────────────────
+const FOODS_URL = 'src/data/foods.json';
+const RDV_URL   = 'src/data/rdv.json';
+
+let glpk = null;
+let foods = [];
+let rdvs  = [];
+
+// ── Boot ──────────────────────────────────────────────────────────────────────
+async function boot() {
+  [foods, rdvs] = await Promise.all([
+    fetch(FOODS_URL).then(r => r.json()),
+    fetch(RDV_URL).then(r => r.json()),
+  ]);
+  glpk = await GLPK();
+  buildNutrientTable();
+  buildFoodTable();
+  document.getElementById('status').textContent = `Loaded ${foods.length} foods, ${rdvs.length} nutrients. Ready.`;
+}
+
+// ── Nutrient table ────────────────────────────────────────────────────────────
+function buildNutrientTable() {
+  const tbody = document.querySelector('#nutrient-table tbody');
+  rdvs.forEach((rdv, i) => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td><label><input type="checkbox" data-i="${i}" checked> </label></td>
+      <td>${rdv.nutrient}</td>
+      <td><input type="number" id="nmin-${i}" value="${rdv.min}" min="0" step="any"></td>
+      <td><input type="number" id="nmax-${i}" value="${rdv.max ?? ''}" min="0" step="any" placeholder="—"></td>
+      <td class="unit">${rdv.unit}</td>`;
+    tbody.appendChild(tr);
+
+    // Disable inputs when unchecked
+    const cb = tr.querySelector('input[type=checkbox]');
+    cb.addEventListener('change', () => {
+      tr.querySelector(`#nmin-${i}`).disabled = !cb.checked;
+      tr.querySelector(`#nmax-${i}`).disabled = !cb.checked;
+    });
+  });
+}
+
+// ── Food table ────────────────────────────────────────────────────────────────
+function buildFoodTable() {
+  const tbody = document.querySelector('#food-table tbody');
+  const categories = [...new Set(foods.map(f => f.category))];
+
+  categories.forEach(cat => {
+    // Group header
+    const hdr = document.createElement('tr');
+    hdr.innerHTML = `<td colspan="4" class="group-header">${cat}</td>`;
+    tbody.appendChild(hdr);
+
+    foods.forEach((f, i) => {
+      if (f.category !== cat) return;
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td><label><input type="checkbox" data-i="${i}" checked> </label></td>
+        <td>${f.name}</td>
+        <td><input type="number" id="fmin-${i}" value="" min="0" step="1" placeholder="0"></td>
+        <td><input type="number" id="fmax-${i}" value="" min="0" step="1" placeholder="∞"></td>`;
+      tbody.appendChild(tr);
+
+      const cb = tr.querySelector('input[type=checkbox]');
+      cb.addEventListener('change', () => {
+        tr.querySelector(`#fmin-${i}`).disabled = !cb.checked;
+        tr.querySelector(`#fmax-${i}`).disabled = !cb.checked;
+      });
+    });
+  });
+}
+
+// ── Solve ─────────────────────────────────────────────────────────────────────
+document.getElementById('solve').addEventListener('click', async () => {
+  const btn = document.getElementById('solve');
+  const statusEl = document.getElementById('status');
+  btn.disabled = true;
+  statusEl.textContent = 'Solving…';
+
+  // Collect active nutrients
+  const activeRdvs = rdvs.map((rdv, i) => {
+    const cb = document.querySelector(`#nutrient-table input[data-i="${i}"]`);
+    if (!cb.checked) return null;
+    const min = parseFloat(document.getElementById(`nmin-${i}`).value) || 0;
+    const maxVal = document.getElementById(`nmax-${i}`).value;
+    const max = maxVal !== '' ? parseFloat(maxVal) : null;
+    return { ...rdv, min, max };
+  }).filter(Boolean);
+
+  // Collect active foods
+  const activeFoods = foods.map((f, i) => {
+    const cb = document.querySelector(`#food-table input[data-i="${i}"]`);
+    if (!cb.checked) return null;
+    const minG = parseFloat(document.getElementById(`fmin-${i}`).value) || 0;
+    const maxGVal = document.getElementById(`fmax-${i}`).value;
+    const maxG = maxGVal !== '' ? parseFloat(maxGVal) : null;
+    return { food: f, idx: i, minG, maxG };
+  }).filter(Boolean);
+
+  if (activeFoods.length === 0) {
+    statusEl.textContent = 'No foods selected.';
+    btn.disabled = false;
+    return;
+  }
+
+  // Build LP
+  const varNames = activeFoods.map((_, j) => `x${j}`);
+
+  const lp = {
+    name: 'nutrition',
+    objective: {
+      direction: glpk.GLP_MIN,
+      name: 'obj',
+      vars: activeFoods.map((af, j) => ({ name: varNames[j], coef: af.food.kcal / 100 })),
+    },
+    subjectTo: activeRdvs.map(rdv => ({
+      name: rdv.nutrient,
+      vars: activeFoods.map((af, j) => ({
+        name: varNames[j],
+        coef: (af.food[rdv.nutrient] ?? 0) / 100,
+      })),
+      bnds: rdv.max != null
+        ? { type: glpk.GLP_DB, lb: rdv.min, ub: rdv.max }
+        : { type: glpk.GLP_LO, lb: rdv.min, ub: 0 },
+    })),
+    bounds: activeFoods.map((af, j) => {
+      const lb = af.minG;
+      const ub = af.maxG;
+      if (ub != null) return { name: varNames[j], type: glpk.GLP_DB, lb, ub };
+      if (lb > 0)     return { name: varNames[j], type: glpk.GLP_LO, lb, ub: 0 };
+      return           { name: varNames[j], type: glpk.GLP_LO, lb: 0, ub: 0 };
+    }),
+  };
+
+  let result;
+  try {
+    result = await glpk.solve(lp, { msglev: glpk.GLP_MSG_OFF });
+  } catch (e) {
+    statusEl.textContent = `Error: ${e.message}`;
+    btn.disabled = false;
+    return;
+  }
+
+  if (result.result.status !== glpk.GLP_OPT) {
+    statusEl.textContent = 'No feasible solution found. Try relaxing constraints or enabling more foods.';
+    btn.disabled = false;
+    return;
+  }
+
+  const totalKcal = result.result.z;
+  statusEl.textContent = `Optimal solution found: ${totalKcal.toFixed(1)} kcal/day`;
+
+  // Extract servings (> 0.5g)
+  const servings = activeFoods
+    .map((af, j) => ({ food: af.food, grams: result.result.vars[varNames[j]] ?? 0 }))
+    .filter(s => s.grams > 0.5)
+    .sort((a, b) => b.grams - a.grams);
+
+  renderResults(servings, activeRdvs, totalKcal);
+  btn.disabled = false;
+});
+
+// ── Render results ────────────────────────────────────────────────────────────
+function renderResults(servings, activeRdvs, totalKcal) {
+  const nutrientKeys = activeRdvs.map(r => r.nutrient);
+
+  // Build table: rows = nutrients, cols = foods
+  let html = `
+    <div class="result-summary">
+      <h2>Result</h2>
+      <div class="kcal-total">${totalKcal.toFixed(1)} kcal/day</div>
+    </div>
+    <div class="table-wrap">
+    <table class="results">
+      <thead>
+        <tr>
+          <th>Nutrient</th>
+          ${servings.map(s => `<th>${s.food.name}</th>`).join('')}
+          <th>Total</th>
+          <th>RDV min</th>
+          <th>% RDV</th>
+        </tr>
+        <tr class="rdv-row">
+          <td>grams</td>
+          ${servings.map(s => `<td>${s.grams.toFixed(1)}</td>`).join('')}
+          <td></td><td></td><td></td>
+        </tr>
+      </thead>
+      <tbody>`;
+
+  // Nutrient rows
+  activeRdvs.forEach(rdv => {
+    const key = rdv.nutrient;
+    const vals = servings.map(s => (s.food[key] ?? 0) * s.grams / 100);
+    const total = vals.reduce((a, b) => a + b, 0);
+    const pct = rdv.min > 0 ? Math.round(total / rdv.min * 100) : null;
+    const pctClass = pct == null ? '' : pct >= 200 ? 'pct way-over' : pct > 110 ? 'pct over' : 'pct ok';
+    const rdvLabel = rdv.max != null ? `${rdv.min}–${rdv.max}${rdv.unit}` : `${rdv.min}${rdv.unit}`;
+
+    html += `<tr>
+      <td>${key}</td>
+      ${vals.map(v => `<td class="${v < 0.05 ? 'zero' : ''}">${v < 0.05 ? '—' : v.toFixed(1)}</td>`).join('')}
+      <td><strong>${total.toFixed(1)}</strong></td>
+      <td class="unit">${rdvLabel}</td>
+      <td class="${pctClass}">${pct != null ? pct + '%' : '—'}</td>
+    </tr>`;
+  });
+
+  // kcal row
+  const kcalVals = servings.map(s => s.food.kcal * s.grams / 100);
+  html += `<tr class="total-row">
+    <td>kcal</td>
+    ${kcalVals.map(v => `<td>${v.toFixed(1)}</td>`).join('')}
+    <td>${totalKcal.toFixed(1)}</td>
+    <td></td><td></td>
+  </tr>`;
+
+  html += `</tbody></table></div>`;
+  document.getElementById('results').innerHTML = html;
+}
+
+boot();
+</script>
+</body>
+</html>
