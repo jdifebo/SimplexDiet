@@ -15,11 +15,11 @@ export interface SolverResult {
   servings: { food: string; grams: number }[];
 }
 
-export function solve(objective: Objective = "kcal"): SolverResult {
+export function solve(objective: Objective = "kcal", maximize = false): SolverResult {
   const lp: LP = {
     name: "nutrition",
     objective: {
-      direction: glpk.GLP_MIN,
+      direction: maximize ? glpk.GLP_MAX : glpk.GLP_MIN,
       name: "obj",
       vars: foods.map((f, i) => ({ name: `x${i}`, coef: (f[objective] as number) / 100 })),
     },

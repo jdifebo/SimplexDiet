@@ -2,10 +2,12 @@ import { solve, type Objective } from "./solver/lp.js";
 import { rdvs } from "./data/rdv.js";
 import { foods } from "./data/foods.js";
 
-const objective = (process.argv[2] ?? "kcal") as Objective;
-console.log(`\nSolving: minimize ${objective}...\n`);
+const arg = process.argv[2] ?? "kcal|min";
+const [objective, dir] = arg.includes("|") ? arg.split("|") : [arg, "min"];
+const maximize = dir === "max";
+console.log(`\nSolving: ${maximize ? "maximize" : "minimize"} ${objective}...\n`);
 
-const result = solve(objective);
+const result = solve(objective as Objective, maximize);
 if (result.status !== "optimal") { console.error("No feasible solution found."); process.exit(1); }
 
 console.log(`Status: ${result.status}   Total ${String(objective)}: ${result.objective.toFixed(1)}\n`);
