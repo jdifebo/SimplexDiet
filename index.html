@@ -56,6 +56,9 @@
   .pct.over { color: #c07000; }
   .pct.way-over { color: #c03000; }
   .zero { color: #ccc; }
+  .ul-warn { font-size: 0.75rem; font-weight: 700; color: #7a3800; background: #ffe0b2; border: 1px solid #e65100; border-radius: 3px; padding: 1px 4px; margin-left: 4px; vertical-align: middle; }
+  tr.at-ul td { background: #fff8f0; }
+  tr.at-ul td:first-child { border-left: 3px solid #e65100; }
 
   /* Objective selector */
   .solve-bar label { font-size: 0.9rem; color: #444; }
@@ -328,9 +331,11 @@ function renderResults(servings, activeRdvs, totalObj, objKey) {
     const pct = rdv.min > 0 ? Math.round(total / rdv.min * 100) : null;
     const pctClass = pct == null ? '' : pct >= 200 ? 'pct way-over' : pct > 110 ? 'pct over' : 'pct ok';
     const rdvLabel = rdv.max != null ? `${rdv.min}–${rdv.max}${rdv.unit}` : `${rdv.min}${rdv.unit}`;
+    const atUL = rdv.max != null && total >= rdv.max * 0.95;
+    const ulIndicator = atUL ? ' <span class="ul-warn" title="At or near upper limit (UL)">⚠ UL</span>' : '';
 
-    html += `<tr>
-      <td>${key}</td>
+    html += `<tr${atUL ? ' class="at-ul"' : ''}>
+      <td>${key}${ulIndicator}</td>
       ${vals.map(v => `<td class="${v < 0.05 ? 'zero' : ''}">${v < 0.05 ? '—' : v.toFixed(1)}</td>`).join('')}
       <td><strong>${total.toFixed(1)}</strong></td>
       <td class="unit">${rdvLabel}</td>
