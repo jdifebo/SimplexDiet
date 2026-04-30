@@ -106,7 +106,7 @@ async function boot() {
     fetch(FOODS_URL).then(r => r.json()),
     fetch(RDV_URL).then(r => r.json()),
   ]);
-  glpk = await GLPK();
+  glpk = GLPK();
   buildNutrientTable();
   buildFoodTable();
   document.getElementById('status').textContent = `Loaded ${foods.length} foods, ${rdvs.length} nutrients. Ready.`;
@@ -228,7 +228,7 @@ document.getElementById('solve').addEventListener('click', async () => {
 
   let result;
   try {
-    result = await glpk.solve(lp, { msglev: glpk.GLP_MSG_OFF });
+    result = glpk.solve(lp, { msglev: glpk.GLP_MSG_OFF });
   } catch (e) {
     statusEl.textContent = `Error: ${e.message}`;
     btn.disabled = false;
