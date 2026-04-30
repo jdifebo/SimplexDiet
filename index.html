@@ -56,6 +56,16 @@
   .pct.over { color: #c07000; }
   .pct.way-over { color: #c03000; }
   .zero { color: #ccc; }
+
+  /* Objective selector */
+  .solve-bar label { font-size: 0.9rem; color: #444; }
+  .solve-bar select { border: 1px solid #ccc; border-radius: 4px; padding: 4px 8px; font-size: 0.9rem; }
+
+  /* Summary table */
+  .summary-table { border-collapse: collapse; margin-top: 0.75rem; min-width: 320px; }
+  .summary-table th { background: #1a1a2e; color: #fff; padding: 0.4rem 0.8rem; text-align: left; }
+  .summary-table td { padding: 0.3rem 0.8rem; border-bottom: 1px solid #eee; }
+  .summary-table tfoot td { font-weight: 700; border-top: 2px solid #ccd; background: #f0f4ff; }
 </style>
 </head>
 <body>
@@ -84,6 +94,16 @@
 </div>
 
 <div class="solve-bar">
+  <label>Objective:
+    <select id="objective">
+      <option value="kcal|min">Minimize calories (kcal)</option>
+      <option value="fat_g|min">Minimize fat (g)</option>
+      <option value="carb_g|min">Minimize carbs (g)</option>
+      <option value="sodium_mg|min">Minimize sodium (mg)</option>
+      <option value="protein_g|max">Maximize protein (g)</option>
+      <option value="fiber_g|max">Maximize fiber (g)</option>
+    </select>
+  </label>
   <button id="solve">Solve</button>
   <span id="status">Ready.</span>
 </div>
@@ -201,13 +221,15 @@ document.getElementById('solve').addEventListener('click', async () => {
 
   // Build LP
   const varNames = activeFoods.map((_, j) => `x${j}`);
+  const [objKey, objDir] = document.getElementById('objective').value.split('|');
+  const direction = objDir === 'max' ? glpk.GLP_MAX : glpk.GLP_MIN;
 
   const lp = {
     name: 'nutrition',
     objective: {
-      direction: glpk.GLP_MIN,
+      direction,
       name: 'obj',
-      vars: activeFoods.map((af, j) => ({ name: varNames[j], coef: af.food.kcal / 100 })),
+      vars: activeFoods.map((af, j) => ({ name: varNames[j], coef: (af.food[objKey] ?? 0) / 100 })),
     },
     subjectTo: activeRdvs.map(rdv => ({
       name: rdv.nutrient,
@@ -243,8 +265,9 @@ document.getElementById('solve').addEventListener('click', async () => {
     return;
   }
 
-  const totalKcal = result.result.z;
-  statusEl.textContent = `Optimal solution found: ${totalKcal.toFixed(1)} kcal/day`;
+  const totalObj = result.result.z;
+  const objLabel = document.getElementById('objective').options[document.getElementById('objective').selectedIndex].text;
+  statusEl.textContent = `Optimal: ${totalObj.toFixed(1)} (${objLabel})`;
 
   // Extract servings (> 0.5g)
   const servings = activeFoods
@@ -252,19 +275,32 @@ document.getElementById('solve').addEventListener('click', async () => {
     .filter(s => s.grams > 0.5)
     .sort((a, b) => b.grams - a.grams);
 
-  renderResults(servings, activeRdvs, totalKcal);
+  renderResults(servings, activeRdvs, totalObj, objKey);
   btn.disabled = false;
 });
 
 // ── Render results ────────────────────────────────────────────────────────────
-function renderResults(servings, activeRdvs, totalKcal) {
-  const nutrientKeys = activeRdvs.map(r => r.nutrient);
+function renderResults(servings, activeRdvs, totalObj, objKey) {
+  const objLabel = document.getElementById('objective').options[document.getElementById('objective').selectedIndex].text;
+  const totalKcal = servings.reduce((s, r) => s + r.food.kcal * r.grams / 100, 0);
 
-  // Build table: rows = nutrients, cols = foods
+  // Summary table
+  const summaryRows = servings.map(s => `
+    <tr>
+      <td>${s.food.name}</td>
+      <td>${s.grams.toFixed(1)} g</td>
+      <td>${(s.food.kcal * s.grams / 100).toFixed(0)} kcal</td>
+    </tr>`).join('');
+
   let html = `
     <div class="result-summary">
-      <h2>Result</h2>
-      <div class="kcal-total">${totalKcal.toFixed(1)} kcal/day</div>
+      <h2>Result — minimized ${objLabel}: <span class="kcal-total">${totalObj.toFixed(1)}</span>
+        ${objKey !== 'kcal' ? `&nbsp;(${totalKcal.toFixed(0)} kcal total)` : ''}</h2>
+      <table class="summary-table">
+        <thead><tr><th>Food</th><th>Amount</th><th>Calories</th></tr></thead>
+        <tbody>${summaryRows}</tbody>
+        <tfoot><tr><td><strong>Total</strong></td><td></td><td><strong>${totalKcal.toFixed(0)} kcal</strong></td></tr></tfoot>
+      </table>
     </div>
     <div class="table-wrap">
     <table class="results">
