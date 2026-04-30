@@ -106,7 +106,8 @@ async function boot() {
     fetch(FOODS_URL).then(r => r.json()),
     fetch(RDV_URL).then(r => r.json()),
   ]);
-  glpk = GLPK();
+  const wasmBinary = await fetch('lib/glpk.wasm').then(r => r.arrayBuffer());
+  glpk = GLPK(wasmBinary);
   buildNutrientTable();
   buildFoodTable();
   document.getElementById('status').textContent = `Loaded ${foods.length} foods, ${rdvs.length} nutrients. Ready.`;
