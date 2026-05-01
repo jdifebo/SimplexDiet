@@ -60,6 +60,15 @@
   tr.at-ul td { background: #fff8f0; }
   tr.at-ul td:first-child { border-left: 3px solid #e65100; }
 
+  /* Footer */
+  footer { margin: 2rem 1.5rem 1rem; display: flex; gap: 1.5rem; flex-wrap: wrap; }
+  .footer-section { flex: 1; min-width: 280px; background: #fff; border-radius: 8px; padding: 1rem 1.25rem; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+  .footer-section h3 { font-size: 0.9rem; font-weight: 600; margin-bottom: 0.5rem; color: #333; }
+  .footer-section p { font-size: 0.82rem; color: #555; line-height: 1.6; margin-bottom: 0.5rem; }
+  .footer-section a { color: #1a1a2e; }
+  .disclaimer { border-left: 4px solid #e65100; }
+  .disclaimer h3 { color: #7a3800; }
+
   /* Objective bar */
   .objective-bar { display: flex; align-items: center; gap: 1rem; padding: 0.75rem 1.5rem; background: #fff; border-bottom: 1px solid #e0e0e0; flex-wrap: wrap; }
   .objective-bar label { font-size: 0.95rem; display: flex; align-items: center; gap: 0.5rem; }
@@ -454,5 +463,32 @@ function renderResults(servings, activeRdvs, totalObj, objKey, objDirLabel, objV
 
 boot();
 </script>
+<footer>
+  <div class="footer-section">
+    <h3>About</h3>
+    <p>
+      Simplex Diet uses <a href="https://en.wikipedia.org/wiki/Linear_programming" target="_blank" rel="noopener">linear programming</a>
+      — a mathematical method for optimizing an objective subject to constraints — to find combinations of foods that satisfy
+      nutritional requirements while minimizing or maximizing a chosen variable (calories, protein, weight, etc.).
+    </p>
+    <p>
+      Nutrient data is sourced from the <a href="https://fdc.nal.usda.gov/" target="_blank" rel="noopener">USDA FoodData Central</a>
+      SR Legacy database. Recommended daily values and upper limits are based on NIH Dietary Reference Intakes for a standard adult.
+      The solver is <a href="https://github.com/jvail/glpk.js" target="_blank" rel="noopener">GLPK.js</a>, a WebAssembly port of the
+      GNU Linear Programming Kit, running entirely in your browser.
+    </p>
+  </div>
+  <div class="footer-section disclaimer">
+    <h3>⚠ Disclaimer</h3>
+    <p>
+      This tool is for <strong>educational and entertainment purposes only</strong>. The solutions it produces are mathematically
+      optimal given the input data and constraints, but they are not dietary advice. Real nutrition is far more complex than
+      any LP model can capture — bioavailability, food interactions, individual health conditions, palatability, and dozens of
+      other factors are not modeled here. Do not use this tool to make actual dietary decisions without consulting a qualified
+      healthcare professional or registered dietitian.
+    </p>
+  </div>
+</footer>
+
 </body>
 </html>
