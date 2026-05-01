@@ -107,8 +107,8 @@ Then open `http://localhost:8080`.
 
 ## Interesting findings
 
-- The **minimum-calorie diet** that meets all RDVs is ~1,013 kcal/day from ~5 foods. Vitamin D and B12 force at least one animal product; calcium forces a large volume of leafy greens.
-- **Maximizing protein** hits 6 simultaneous upper-limit constraints (sodium, niacin, vitamin A, folate, phosphorus, selenium) — every high-protein food carries co-nutrients that cap out before protein can go infinite.
+- The **minimum-calorie diet** that meets all RDVs is ~1,013 kcal/day from 11 foods (cucumber, bok choy, apple, avocado, butternut squash, trout, jalapeño, collard greens, Swiss chard, oysters, Brazil nuts). Vitamin D forces trout; calcium forces leafy greens; zinc forces oysters.
+- **Maximizing protein** hits 6 simultaneous upper-limit constraints (sodium, niacin, vitamin A, folate, phosphorus, selenium) — every high-protein food carries co-nutrients that cap out before protein can go infinite. The maximum is ~427g protein/day.
 - **Brazil nuts** appear in tiny quantities (~1.5g) because they contain 1,917µg selenium per 100g — the most selenium-dense food in the dataset by a large margin.
 - **Oysters** appear for zinc (91mg/100g), the densest zinc source available.
 
