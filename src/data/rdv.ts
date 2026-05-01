@@ -9,6 +9,9 @@ export interface RDV {
 }
 
 export const rdvs: RDV[] = [
+  // Calories
+  { nutrient: "kcal",           min: 0,     unit: "kcal" },
+
   // Macros
   { nutrient: "protein_g",      min: 50,    unit: "g"  },
   { nutrient: "fat_g",          min: 44,    unit: "g"  },

@@ -60,7 +60,17 @@
   tr.at-ul td { background: #fff8f0; }
   tr.at-ul td:first-child { border-left: 3px solid #e65100; }
 
-  /* Objective selector */
+  /* Objective bar */
+  .objective-bar { display: flex; align-items: center; gap: 1rem; padding: 0.75rem 1.5rem; background: #fff; border-bottom: 1px solid #e0e0e0; flex-wrap: wrap; }
+  .objective-bar label { font-size: 0.95rem; display: flex; align-items: center; gap: 0.5rem; }
+  .objective-bar select { border: 1px solid #ccc; border-radius: 4px; padding: 4px 8px; font-size: 0.95rem; }
+  .objective-hint { font-size: 0.8rem; color: #888; font-style: italic; }
+
+  /* Grayed-out objective row */
+  tr.is-objective td { opacity: 0.4; pointer-events: none; }
+  tr.is-objective { cursor: not-allowed; }
+
+  /* Objective selector (solve bar remnant) */
   .solve-bar label { font-size: 0.9rem; color: #444; }
   .solve-bar select { border: 1px solid #ccc; border-radius: 4px; padding: 4px 8px; font-size: 0.9rem; }
 
@@ -80,7 +90,23 @@
 </head>
 <body>
 
-<h1>🥦 Nutrition Maximizer — Minimize Calories</h1>
+<h1>🥦 Nutrition Maximizer</h1>
+
+<div class="objective-bar">
+  <label><strong>Objective:</strong>
+    <select id="objective">
+      <option value="kcal|min">Minimize calories (kcal)</option>
+      <option value="weight|min">Minimize total weight (g)</option>
+      <option value="fat_g|min">Minimize fat (g)</option>
+      <option value="carb_g|min">Minimize carbs (g)</option>
+      <option value="sodium_mg|min">Minimize sodium (mg)</option>
+      <option value="protein_g|max">Maximize protein (g)</option>
+      <option value="fiber_g|max">Maximize fiber (g)</option>
+      <option value="weight|max">Maximize total weight (g)</option>
+    </select>
+  </label>
+  <span class="objective-hint">The selected variable will be optimized — set it as a constraint below instead if you want a specific target value.</span>
+</div>
 
 <div class="layout">
   <div class="panel">
@@ -104,18 +130,6 @@
 </div>
 
 <div class="solve-bar">
-  <label>Objective:
-    <select id="objective">
-      <option value="kcal|min">Minimize calories (kcal)</option>
-      <option value="weight|min">Minimize total weight (g)</option>
-      <option value="fat_g|min">Minimize fat (g)</option>
-      <option value="carb_g|min">Minimize carbs (g)</option>
-      <option value="sodium_mg|min">Minimize sodium (mg)</option>
-      <option value="protein_g|max">Maximize protein (g)</option>
-      <option value="fiber_g|max">Maximize fiber (g)</option>
-      <option value="weight|max">Maximize total weight (g)</option>
-    </select>
-  </label>
   <button id="solve">Solve</button>
   <span id="status">Ready.</span>
 </div>
@@ -144,6 +158,17 @@ let glpk = null;
 let foods = [];
 let rdvs  = [];
 
+// ── Highlight objective row ───────────────────────────────────────────────────
+function highlightObjectiveRow() {
+  const objKey = document.getElementById('objective').value.split('|')[0];
+  document.querySelectorAll('#nutrient-table tbody tr').forEach(tr => {
+    const isObj = tr.dataset.nutrient === objKey;
+    tr.classList.toggle('is-objective', isObj);
+    if (isObj) tr.title = 'This nutrient is the current objective — set it as a constraint here if you want a specific target instead.';
+    else tr.title = '';
+  });
+}
+
 // ── Boot ──────────────────────────────────────────────────────────────────────
 async function boot() {
   [foods, rdvs] = await Promise.all([
@@ -153,6 +178,8 @@ async function boot() {
   glpk = await GLPK();
   buildNutrientTable();
   buildFoodTable();
+  highlightObjectiveRow();
+  document.getElementById('objective').addEventListener('change', highlightObjectiveRow);
   document.getElementById('status').textContent = `Loaded ${foods.length} foods, ${rdvs.length} nutrients. Ready.`;
 }
 
@@ -161,6 +188,7 @@ function buildNutrientTable() {
   const tbody = document.querySelector('#nutrient-table tbody');
   rdvs.forEach((rdv, i) => {
     const tr = document.createElement('tr');
+    tr.dataset.nutrient = rdv.nutrient;
     tr.innerHTML = `
       <td><label><input type="checkbox" data-i="${i}" checked> </label></td>
       <td>${rdv.nutrient}</td>

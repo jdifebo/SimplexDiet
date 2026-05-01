@@ -1,5 +1,10 @@
 [
   {
+    "nutrient": "kcal",
+    "min": 0,
+    "unit": "kcal"
+  },
+  {
     "nutrient": "protein_g",
     "min": 50,
     "unit": "g"
