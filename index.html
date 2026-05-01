@@ -64,6 +64,13 @@
   .solve-bar label { font-size: 0.9rem; color: #444; }
   .solve-bar select { border: 1px solid #ccc; border-radius: 4px; padding: 4px 8px; font-size: 0.9rem; }
 
+  /* Misc constraints */
+  .misc-panel { background: #fff; border-radius: 8px; padding: 0.75rem 1.5rem; margin: 0 1.5rem 0.5rem; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+  .misc-panel h2 { font-size: 1rem; font-weight: 600; margin-bottom: 0.5rem; }
+  .misc-grid { display: flex; flex-wrap: wrap; gap: 1rem; }
+  .misc-grid label { font-size: 0.9rem; color: #444; display: flex; align-items: center; gap: 0.4rem; }
+  .misc-grid input { width: 90px; border: 1px solid #ddd; border-radius: 4px; padding: 3px 6px; font-size: 0.85rem; }
+
   /* Summary table */
   .summary-table { border-collapse: collapse; margin-top: 0.75rem; min-width: 320px; }
   .summary-table th { background: #1a1a2e; color: #fff; padding: 0.4rem 0.8rem; text-align: left; }
@@ -100,15 +107,27 @@
   <label>Objective:
     <select id="objective">
       <option value="kcal|min">Minimize calories (kcal)</option>
+      <option value="weight|min">Minimize total weight (g)</option>
       <option value="fat_g|min">Minimize fat (g)</option>
       <option value="carb_g|min">Minimize carbs (g)</option>
       <option value="sodium_mg|min">Minimize sodium (mg)</option>
       <option value="protein_g|max">Maximize protein (g)</option>
       <option value="fiber_g|max">Maximize fiber (g)</option>
+      <option value="weight|max">Maximize total weight (g)</option>
     </select>
   </label>
   <button id="solve">Solve</button>
   <span id="status">Ready.</span>
+</div>
+
+<div class="misc-panel">
+  <h2>Misc Constraints</h2>
+  <div class="misc-grid">
+    <label>Min ingredients: <input type="number" id="min-ingredients" min="1" step="1" placeholder="—"></label>
+    <label>Max ingredients: <input type="number" id="max-ingredients" min="1" step="1" placeholder="—"></label>
+    <label>Min total weight (g): <input type="number" id="min-weight" min="0" step="10" placeholder="—"></label>
+    <label>Max total weight (g): <input type="number" id="max-weight" min="0" step="10" placeholder="—"></label>
+  </div>
 </div>
 
 <div id="results"></div>
@@ -227,23 +246,61 @@ document.getElementById('solve').addEventListener('click', async () => {
   const [objKey, objDir] = document.getElementById('objective').value.split('|');
   const direction = objDir === 'max' ? glpk.GLP_MAX : glpk.GLP_MIN;
 
+  // Misc constraints
+  const minIngr  = parseInt(document.getElementById('min-ingredients').value) || null;
+  const maxIngr  = parseInt(document.getElementById('max-ingredients').value) || null;
+  const minWt    = parseFloat(document.getElementById('min-weight').value) || null;
+  const maxWt    = parseFloat(document.getElementById('max-weight').value) || null;
+  const useIngr  = minIngr != null || maxIngr != null;
+  const BIG_M    = 10000; // max grams any single food could ever be
+
+  // Objective coefficients: weight = 1g per gram, nutrients = per-100g
+  const objCoef = (af) => objKey === 'weight' ? 1 : (af.food[objKey] ?? 0) / 100;
+
+  const extraConstraints = [];
+  const binaries = [];
+
+  if (useIngr) {
+    // Binary y_j: food j is used (x_j > 0)
+    activeFoods.forEach((_, j) => binaries.push(`y${j}`));
+    // x_j <= BIG_M * y_j  =>  x_j - BIG_M*y_j <= 0
+    activeFoods.forEach((_, j) => extraConstraints.push({
+      name: `use${j}`,
+      vars: [{ name: `x${j}`, coef: 1 }, { name: `y${j}`, coef: -BIG_M }],
+      bnds: { type: glpk.GLP_UP, lb: 0, ub: 0 },
+    }));
+    // sum(y_j) bounds
+    const yVars = activeFoods.map((_, j) => ({ name: `y${j}`, coef: 1 }));
+    if (minIngr != null) extraConstraints.push({ name: 'min_ingr', vars: yVars, bnds: { type: glpk.GLP_LO, lb: minIngr, ub: 0 } });
+    if (maxIngr != null) extraConstraints.push({ name: 'max_ingr', vars: yVars, bnds: { type: glpk.GLP_UP, lb: 0, ub: maxIngr } });
+  }
+
+  // Weight constraints: sum(x_j) bounded
+  const wVars = activeFoods.map((_, j) => ({ name: `x${j}`, coef: 1 }));
+  if (minWt != null && maxWt != null) extraConstraints.push({ name: 'weight', vars: wVars, bnds: { type: glpk.GLP_DB, lb: minWt, ub: maxWt } });
+  else if (minWt != null) extraConstraints.push({ name: 'weight_lo', vars: wVars, bnds: { type: glpk.GLP_LO, lb: minWt, ub: 0 } });
+  else if (maxWt != null) extraConstraints.push({ name: 'weight_hi', vars: wVars, bnds: { type: glpk.GLP_UP, lb: 0, ub: maxWt } });
+
   const lp = {
     name: 'nutrition',
     objective: {
       direction,
       name: 'obj',
-      vars: activeFoods.map((af, j) => ({ name: varNames[j], coef: (af.food[objKey] ?? 0) / 100 })),
+      vars: activeFoods.map((af, j) => ({ name: varNames[j], coef: objCoef(af) })),
     },
-    subjectTo: activeRdvs.map(rdv => ({
-      name: rdv.nutrient,
-      vars: activeFoods.map((af, j) => ({
-        name: varNames[j],
-        coef: (af.food[rdv.nutrient] ?? 0) / 100,
+    subjectTo: [
+      ...activeRdvs.map(rdv => ({
+        name: rdv.nutrient,
+        vars: activeFoods.map((af, j) => ({
+          name: varNames[j],
+          coef: (af.food[rdv.nutrient] ?? 0) / 100,
+        })),
+        bnds: rdv.max != null
+          ? { type: glpk.GLP_DB, lb: rdv.min, ub: rdv.max }
+          : { type: glpk.GLP_LO, lb: rdv.min, ub: 0 },
       })),
-      bnds: rdv.max != null
-        ? { type: glpk.GLP_DB, lb: rdv.min, ub: rdv.max }
-        : { type: glpk.GLP_LO, lb: rdv.min, ub: 0 },
-    })),
+      ...extraConstraints,
+    ],
     bounds: activeFoods.map((af, j) => {
       const lb = af.minG;
       const ub = af.maxG;
@@ -251,6 +308,7 @@ document.getElementById('solve').addEventListener('click', async () => {
       if (lb > 0)     return { name: varNames[j], type: glpk.GLP_LO, lb, ub: 0 };
       return           { name: varNames[j], type: glpk.GLP_LO, lb: 0, ub: 0 };
     }),
+    ...(binaries.length ? { binaries } : {}),
   };
 
   let result;
