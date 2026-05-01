@@ -2,7 +2,7 @@
 
 A browser-based [linear programming](https://en.wikipedia.org/wiki/Linear_programming) demo that finds nutritionally complete diets optimized for a chosen objective — minimize calories, maximize protein, minimize weight, and more.
 
-**Live demo:** *(deploy to GitHub Pages and add URL here)*
+**Live demo:** https://jdifebo.github.io/SimplexDiet/
 
 ---
 
