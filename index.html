@@ -93,19 +93,25 @@
 <h1>🥦 Nutrition Maximizer</h1>
 
 <div class="objective-bar">
-  <label><strong>Objective:</strong>
-    <select id="objective">
-      <option value="kcal|min">Minimize calories (kcal)</option>
-      <option value="weight|min">Minimize total weight (g)</option>
-      <option value="fat_g|min">Minimize fat (g)</option>
-      <option value="carb_g|min">Minimize carbs (g)</option>
-      <option value="sodium_mg|min">Minimize sodium (mg)</option>
-      <option value="protein_g|max">Maximize protein (g)</option>
-      <option value="fiber_g|max">Maximize fiber (g)</option>
-      <option value="weight|max">Maximize total weight (g)</option>
+  <strong>Objective:</strong>
+  <label>
+    <select id="obj-direction">
+      <option value="min">Minimize</option>
+      <option value="max">Maximize</option>
     </select>
   </label>
-  <span class="objective-hint">The selected variable will be optimized — set it as a constraint below instead if you want a specific target value.</span>
+  <label>
+    <select id="obj-variable">
+      <option value="kcal">Calories (kcal)</option>
+      <option value="weight">Total weight (g)</option>
+      <option value="fat_g">Fat (g)</option>
+      <option value="carb_g">Carbs (g)</option>
+      <option value="sodium_mg">Sodium (mg)</option>
+      <option value="protein_g">Protein (g)</option>
+      <option value="fiber_g">Fiber (g)</option>
+    </select>
+  </label>
+  <span class="objective-hint">The selected variable will be optimized — set it as a constraint below if you want a specific target instead.</span>
 </div>
 
 <div class="layout">
@@ -129,11 +135,6 @@
   </div>
 </div>
 
-<div class="solve-bar">
-  <button id="solve">Solve</button>
-  <span id="status">Ready.</span>
-</div>
-
 <div class="misc-panel">
   <h2>Misc Constraints</h2>
   <div class="misc-grid">
@@ -142,6 +143,11 @@
     <label>Min total weight (g): <input type="number" id="min-weight" min="0" step="10" placeholder="—"></label>
     <label>Max total weight (g): <input type="number" id="max-weight" min="0" step="10" placeholder="—"></label>
   </div>
+</div>
+
+<div class="solve-bar">
+  <button id="solve">Solve</button>
+  <span id="status">Ready.</span>
 </div>
 
 <div id="results"></div>
@@ -160,7 +166,7 @@ let rdvs  = [];
 
 // ── Highlight objective row ───────────────────────────────────────────────────
 function highlightObjectiveRow() {
-  const objKey = document.getElementById('objective').value.split('|')[0];
+  const objKey = document.getElementById('obj-variable').value;
   document.querySelectorAll('#nutrient-table tbody tr').forEach(tr => {
     const isObj = tr.dataset.nutrient === objKey;
     tr.classList.toggle('is-objective', isObj);
@@ -179,7 +185,8 @@ async function boot() {
   buildNutrientTable();
   buildFoodTable();
   highlightObjectiveRow();
-  document.getElementById('objective').addEventListener('change', highlightObjectiveRow);
+  document.getElementById('obj-variable').addEventListener('change', highlightObjectiveRow);
+  document.getElementById('obj-direction').addEventListener('change', highlightObjectiveRow);
   document.getElementById('status').textContent = `Loaded ${foods.length} foods, ${rdvs.length} nutrients. Ready.`;
 }
 
@@ -271,7 +278,8 @@ document.getElementById('solve').addEventListener('click', async () => {
 
   // Build LP
   const varNames = activeFoods.map((_, j) => `x${j}`);
-  const [objKey, objDir] = document.getElementById('objective').value.split('|');
+  const objKey = document.getElementById('obj-variable').value;
+  const objDir = document.getElementById('obj-direction').value;
   const direction = objDir === 'max' ? glpk.GLP_MAX : glpk.GLP_MIN;
 
   // Misc constraints
@@ -317,7 +325,9 @@ document.getElementById('solve').addEventListener('click', async () => {
       vars: activeFoods.map((af, j) => ({ name: varNames[j], coef: objCoef(af) })),
     },
     subjectTo: [
-      ...activeRdvs.map(rdv => ({
+      ...activeRdvs
+        .filter(rdv => rdv.nutrient !== objKey)
+        .map(rdv => ({
         name: rdv.nutrient,
         vars: activeFoods.map((af, j) => ({
           name: varNames[j],
@@ -355,8 +365,9 @@ document.getElementById('solve').addEventListener('click', async () => {
   }
 
   const totalObj = result.result.z;
-  const objLabel = document.getElementById('objective').options[document.getElementById('objective').selectedIndex].text;
-  statusEl.textContent = `Optimal: ${totalObj.toFixed(1)} (${objLabel})`;
+  const objVarLabel = document.getElementById('obj-variable').options[document.getElementById('obj-variable').selectedIndex].text;
+  const objDirLabel = document.getElementById('obj-direction').value === 'max' ? 'Maximized' : 'Minimized';
+  statusEl.textContent = `Optimal: ${objDirLabel} ${objVarLabel} = ${totalObj.toFixed(1)}`;
 
   // Extract servings (> 0.5g)
   const servings = activeFoods
@@ -364,13 +375,12 @@ document.getElementById('solve').addEventListener('click', async () => {
     .filter(s => s.grams > 0.5)
     .sort((a, b) => b.grams - a.grams);
 
-  renderResults(servings, activeRdvs, totalObj, objKey);
+  renderResults(servings, activeRdvs, totalObj, objKey, objDirLabel, objVarLabel);
   btn.disabled = false;
 });
 
 // ── Render results ────────────────────────────────────────────────────────────
-function renderResults(servings, activeRdvs, totalObj, objKey) {
-  const objLabel = document.getElementById('objective').options[document.getElementById('objective').selectedIndex].text;
+function renderResults(servings, activeRdvs, totalObj, objKey, objDirLabel, objVarLabel) {
   const totalKcal = servings.reduce((s, r) => s + r.food.kcal * r.grams / 100, 0);
 
   // Summary table
@@ -383,8 +393,8 @@ function renderResults(servings, activeRdvs, totalObj, objKey) {
 
   let html = `
     <div class="result-summary">
-      <h2>Result — minimized ${objLabel}: <span class="kcal-total">${totalObj.toFixed(1)}</span>
-        ${objKey !== 'kcal' ? `&nbsp;(${totalKcal.toFixed(0)} kcal total)` : ''}</h2>
+      <h2>${objDirLabel} ${objVarLabel}: <span class="kcal-total">${totalObj.toFixed(1)}</span>
+        ${objKey !== 'kcal' ? `&nbsp;· ${totalKcal.toFixed(0)} kcal total` : ''}</h2>
       <table class="summary-table">
         <thead><tr><th>Food</th><th>Amount</th><th>Calories</th></tr></thead>
         <tbody>${summaryRows}</tbody>
