@@ -1,5 +1,5 @@
 {
-  "name": "nutrition-maximizer",
+  "name": "simplex-diet",
   "version": "0.1.0",
   "scripts": {
     "build": "tsc",
